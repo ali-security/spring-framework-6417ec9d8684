@@ -56,7 +56,14 @@ public class ByteArrayHttpMessageConverter extends AbstractHttpMessageConverter<
 		long contentLength = inputMessage.getHeaders().getContentLength();
 		ByteArrayOutputStream bos =
 				new ByteArrayOutputStream(contentLength >= 0 ? (int) contentLength : StreamUtils.BUFFER_SIZE);
-		StreamUtils.copy(inputMessage.getBody(), bos);
+		// CVE-2024-38828: when Content-Length is a sane, bounded value, read only that many
+		// bytes so a body larger than the declared length cannot be read past it (DoS).
+		if (contentLength >= 0 && contentLength < Integer.MAX_VALUE) {
+			StreamUtils.copyRange(inputMessage.getBody(), bos, 0, (int) contentLength - 1);
+		}
+		else {
+			StreamUtils.copy(inputMessage.getBody(), bos);
+		}
 		return bos.toByteArray();
 	}
 
